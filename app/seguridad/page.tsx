@@ -9,6 +9,8 @@ import { formatoFecha } from "@/lib/format"
 import { estado2fa, listaBlanca, puede, requerirSesion } from "@/lib/sesion"
 import { PanelDobleFactor } from "@/components/seguridad/panel-doble-factor"
 import { getReferencias, listarAuditoria, listarSnapshots } from "@/lib/store"
+import { ultimosFallos } from "@/lib/intentos"
+import { TablaIntentos } from "@/components/seguridad/tabla-intentos"
 
 export const metadata: Metadata = { title: "Seguridad y Nube · Carsystem" }
 export const dynamic = "force-dynamic"
@@ -27,6 +29,7 @@ export default async function SeguridadPage() {
   const [auditoria, snapshots, refs] = await Promise.all([listarAuditoria(), listarSnapshots(), getReferencias()])
   const invitados = listaBlanca()
   const dobleFactor = await estado2fa()
+  const intentos = puede(sesion.rol, "administrar") ? await ultimosFallos(20) : []
 
   return (
     <div className="flex flex-col gap-12">
@@ -67,6 +70,7 @@ export default async function SeguridadPage() {
           puedeAdministrar={puede(sesion.rol, "administrar")}
           filas={invitados.map((i) => ({ ...i, activado_en: dobleFactor[i.correo]?.activado_en ?? null }))}
         />
+        {puede(sesion.rol, "administrar") && <TablaIntentos filas={intentos} />}
       </section>
 
       <section id="nube" aria-labelledby="titulo-nube" className="flex scroll-mt-24 flex-col gap-4">

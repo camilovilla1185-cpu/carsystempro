@@ -1,4 +1,4 @@
-import { bigint, boolean, doublePrecision, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core"
+import { bigint, bigserial, boolean, doublePrecision, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core"
 import type { Empresa, Mensaje } from "../types"
 
 // Refleja las tablas creadas en Neon. Las fechas de negocio se guardan como texto ISO
@@ -72,6 +72,14 @@ export const dosFactor = pgTable("dos_factor", {
   correo: text("correo").primaryKey(),
   activado_en: timestamp("activado_en", { withTimezone: true }),
   ultimo_paso: bigint("ultimo_paso", { mode: "number" }).notNull().default(0),
+})
+
+export const intentosFallidos = pgTable("intentos_fallidos", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  clave: text("clave").notNull(),
+  tipo: text("tipo").notNull(),
+  motivo: text("motivo"),
+  creado_en: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
 })
 
 export const configuracion = pgTable("configuracion", {
