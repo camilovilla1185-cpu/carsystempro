@@ -30,8 +30,8 @@ const g = globalThis as unknown as Global
 function secreto(): Buffer {
   if (process.env.SESSION_SECRET) return Buffer.from(process.env.SESSION_SECRET)
   if (process.env.DATABASE_URL) {
-    g.__carsystemSecreto ??= createHmac("sha256", process.env.DATABASE_URL).update("carsystem:sesion:v1").digest()
-    return g.__carsystemSecreto
+    // Not cached in globalThis: a random fallback cached before DATABASE_URL existed would otherwise stick forever.
+    return createHmac("sha256", process.env.DATABASE_URL).update("carsystem:sesion:v1").digest()
   }
   g.__carsystemSecreto ??= randomBytes(32)
   return g.__carsystemSecreto
