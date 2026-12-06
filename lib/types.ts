@@ -81,6 +81,7 @@ export type Empresa = {
   logo: { tipo: string; base64: string; actualizado_en: string } | null
 }
 
-export type Sesion = { correo: string; nombre: string; rol: Rol }
+/** operador: persona real que pasó el doble factor; correo puede ser una vista de rol ("Ver como"). */
+export type Sesion = { correo: string; nombre: string; rol: Rol; operador: string }
 
 export type Resultado<T> = { ok: true; data: T } | { ok: false; error: string; campos?: Record<string, string> }

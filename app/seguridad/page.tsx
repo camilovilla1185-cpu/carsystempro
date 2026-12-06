@@ -6,7 +6,8 @@ import { TablaAuditoria } from "@/components/tabla-auditoria"
 import { CONTROLES } from "@/lib/controles"
 import { ACCESO_VIGENTE_HASTA } from "@/lib/integrantes"
 import { formatoFecha } from "@/lib/format"
-import { listaBlanca, puede, requerirSesion } from "@/lib/sesion"
+import { estado2fa, listaBlanca, puede, requerirSesion } from "@/lib/sesion"
+import { PanelDobleFactor } from "@/components/seguridad/panel-doble-factor"
 import { getReferencias, listarAuditoria, listarSnapshots } from "@/lib/store"
 
 export const metadata: Metadata = { title: "Seguridad y Nube · Carsystem" }
@@ -25,6 +26,7 @@ export default async function SeguridadPage() {
   const sesion = await requerirSesion("/seguridad")
   const [auditoria, snapshots, refs] = await Promise.all([listarAuditoria(), listarSnapshots(), getReferencias()])
   const invitados = listaBlanca()
+  const dobleFactor = estado2fa()
 
   return (
     <div className="flex flex-col gap-12">
@@ -52,6 +54,19 @@ export default async function SeguridadPage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section id="doble-factor" aria-labelledby="titulo-2fa" className="flex scroll-mt-24 flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 id="titulo-2fa" className="text-xl font-bold text-primary">Lista blanca y doble factor</h2>
+          <p className="max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground">
+            Solo estos correos pueden ingresar y cada uno necesita su código de app autenticadora. Si alguien pierde el teléfono, gerencia reinicia su doble factor y verá un QR nuevo.
+          </p>
+        </div>
+        <PanelDobleFactor
+          puedeAdministrar={puede(sesion.rol, "administrar")}
+          filas={invitados.map((i) => ({ ...i, activado_en: dobleFactor[i.correo]?.activado_en ?? null }))}
+        />
       </section>
 
       <section id="nube" aria-labelledby="titulo-nube" className="flex scroll-mt-24 flex-col gap-4">

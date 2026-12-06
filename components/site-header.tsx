@@ -26,8 +26,11 @@ export function SiteHeader({ sesion, empresa }: { sesion: Sesion | null; empresa
               <RoleSwitcher rol={sesion.rol} />
               <div className="flex items-center gap-2 border-l border-primary-foreground/20 pl-3 text-xs">
                 <span className="flex flex-col leading-tight">
-                  <span className="max-w-40 truncate font-medium" title={sesion.correo}>{sesion.correo}</span>
-                  <span className="capitalize text-primary-foreground/70">{sesion.rol}</span>
+                  <span className="max-w-40 truncate font-medium" title={sesion.operador}>{sesion.operador}</span>
+                  <span className="text-primary-foreground/70">
+                    <span className="capitalize">{sesion.rol}</span>
+                    {sesion.operador !== sesion.correo && " · vista de prueba"} · 2FA
+                  </span>
                 </span>
                 <form action={salir}>
                   <button type="submit" className="flex size-8 items-center justify-center rounded-md text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground">

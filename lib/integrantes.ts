@@ -1,16 +1,23 @@
 import type { Rol } from "./types"
 
 // Lista blanca de acceso (control 1). Debe coincidir con integrantes.txt del Drive.
-// Reemplaza estos correos ficticios por los del equipo y el jurado, o define en Vercel
-// la variable CARSYSTEM_INVITADOS con el formato "correo:rol:Nombre;correo:rol:Nombre".
+// También se pueden sumar correos en Vercel con CARSYSTEM_INVITADOS="correo:rol:Nombre;correo:rol:Nombre".
+//
+// grupo "rol": cuentas internas para el selector "Ver como". No admiten ingreso directo;
+// solo se alcanzan desde una sesión ya verificada con doble factor.
 
-export type Integrante = { correo: string; nombre: string; rol: Rol; grupo: "prueba" | "equipo" | "jurado" }
+export type Grupo = "equipo" | "prueba" | "rol"
+export type Integrante = { correo: string; nombre: string; rol: Rol; grupo: Grupo }
 
 export const INTEGRANTES_BASE: Integrante[] = [
-  { correo: "cliente@carsystem.test", nombre: "Cliente de prueba", rol: "cliente", grupo: "prueba" },
-  { correo: "asesor@carsystem.test", nombre: "Asesor de prueba", rol: "asesor", grupo: "prueba" },
-  { correo: "gerencia@carsystem.test", nombre: "Gerencia de prueba", rol: "gerencia", grupo: "prueba" },
-  { correo: "jurado@carsystem.test", nombre: "Jurado evaluador", rol: "gerencia", grupo: "jurado" },
+  { correo: "camilovilla1185@gmail.com", nombre: "Camilo Villa", rol: "gerencia", grupo: "equipo" },
+  { correo: "moncadavictor85@gmail.com", nombre: "Víctor Moncada", rol: "gerencia", grupo: "equipo" },
+  { correo: "garciaalejoisaac@gmail.com", nombre: "Isaac García", rol: "gerencia", grupo: "equipo" },
+  { correo: "l.danielst@gmail.com", nombre: "Daniel S.", rol: "gerencia", grupo: "equipo" },
+  { correo: "prueba@carsystem.test", nombre: "Cuenta de prueba (jurado)", rol: "gerencia", grupo: "prueba" },
+  { correo: "cliente@carsystem.test", nombre: "Vista cliente", rol: "cliente", grupo: "rol" },
+  { correo: "asesor@carsystem.test", nombre: "Vista asesor", rol: "asesor", grupo: "rol" },
+  { correo: "gerencia@carsystem.test", nombre: "Vista gerencia", rol: "gerencia", grupo: "rol" },
 ]
 
 /** Fecha hasta la que la lista blanca está vigente (decisión de nube). */

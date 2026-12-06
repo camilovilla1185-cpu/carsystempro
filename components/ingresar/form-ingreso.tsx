@@ -1,14 +1,15 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
 import { Loader2, ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ingresar, ingresarComoPrueba } from "@/lib/actions/sesion"
-import { ROLES } from "@/lib/types"
+import { ingresar } from "@/lib/actions/sesion"
 
-export function FormIngreso({ siguiente }: { siguiente?: string }) {
+export function FormIngreso() {
+  const router = useRouter()
   const [correo, setCorreo] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [pendiente, startTransition] = useTransition()
@@ -17,8 +18,9 @@ export function FormIngreso({ siguiente }: { siguiente?: string }) {
     e.preventDefault()
     setError(null)
     startTransition(async () => {
-      const r = await ingresar(correo, siguiente)
-      if (r && !r.ok) setError(r.error)
+      const r = await ingresar(correo)
+      if (!r.ok) setError(r.error)
+      else router.refresh()
     })
   }
 
@@ -48,28 +50,17 @@ export function FormIngreso({ siguiente }: { siguiente?: string }) {
         )}
         <Button type="submit" disabled={pendiente} className="h-10 bg-accent text-accent-foreground hover:bg-accent/90">
           {pendiente && <Loader2 className="animate-spin" aria-hidden="true" />}
-          Ingresar
+          Continuar
         </Button>
       </form>
 
-      <section aria-labelledby="titulo-prueba" className="flex flex-col gap-3 rounded-2xl bg-secondary p-5">
-        <h2 id="titulo-prueba" className="text-sm font-semibold text-primary">Acceso rápido del jurado</h2>
+      <section aria-labelledby="titulo-prueba" className="flex flex-col gap-2 rounded-2xl bg-secondary p-5">
+        <h2 id="titulo-prueba" className="text-sm font-semibold text-primary">Cuenta de prueba para el jurado</h2>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Usuarios de prueba que también están en la lista blanca. Prueba con <span className="font-mono">externo@gmail.com</span> arriba para ver el rechazo.
+          Ingresa con <span className="font-mono text-foreground">prueba@carsystem.test</span> y escanea el QR con Google Authenticator,
+          Microsoft Authenticator o Authy. Ya dentro, el selector «Ver como» del encabezado cambia entre cliente, asesor y gerencia.
+          Prueba con <span className="font-mono text-foreground">externo@gmail.com</span> para ver el rechazo.
         </p>
-        <div className="grid grid-cols-3 gap-2">
-          {ROLES.map((rol) => (
-            <Button
-              key={rol}
-              variant="outline"
-              disabled={pendiente}
-              onClick={() => startTransition(() => ingresarComoPrueba(rol, siguiente))}
-              className="bg-card capitalize"
-            >
-              {rol}
-            </Button>
-          ))}
-        </div>
       </section>
     </div>
   )

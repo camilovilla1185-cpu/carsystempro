@@ -3,9 +3,9 @@ export type Control = { n: number; titulo: string; implementacion: string; prueb
 export const CONTROLES: Control[] = [
   {
     n: 1,
-    titulo: "Acceso autenticado",
-    implementacion: "Ingreso por correo contra lista blanca (equipo + jurado) con vigencia hasta el 12 de diciembre. Sesión en cookie httpOnly firmada con HMAC.",
-    prueba: "Cierra sesión e ingresa con externo@gmail.com: verás «Acceso denegado: correo no invitado».",
+    titulo: "Acceso autenticado con doble factor",
+    implementacion: "Paso 1: correo contra lista blanca (equipo + cuenta de prueba), vigente hasta el 12 de diciembre. Paso 2: código TOTP de 6 dígitos (Google/Microsoft Authenticator), con límite de 5 intentos y bloqueo de códigos reutilizados. Sesión en cookie httpOnly firmada con HMAC que exige el segundo factor.",
+    prueba: "Ingresa con externo@gmail.com: «Acceso denegado». Con prueba@carsystem.test, un código incorrecto se rechaza y queda en la auditoría.",
     enlace: "/ingresar",
   },
   {
