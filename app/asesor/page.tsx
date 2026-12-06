@@ -22,10 +22,12 @@ export default async function AsesorPage() {
     porHilo.set(e.entidad_id, [...(porHilo.get(e.entidad_id) ?? []), e])
   }
 
+  const ahora = Date.now()
   const hilos: HiloAsesor[] = cots.flatMap((cot) => {
     const ref = porRef.get(cot.referencia_id)
     if (!ref) return []
-    return [{ cot, ref, piso: pisoMinimo(ref), sugerido: precioSugerido(ref, cot.tipo_cliente), eventos: porHilo.get(cot.id) ?? [] }]
+    const horasEspera = Math.max(0, (ahora - new Date(cot.creada_en).getTime()) / 3_600_000)
+    return [{ cot, ref, piso: pisoMinimo(ref), sugerido: precioSugerido(ref, cot.tipo_cliente), eventos: porHilo.get(cot.id) ?? [], horasEspera }]
   })
 
   return (

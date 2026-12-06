@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { HiloTimeline } from "@/components/hilo-timeline"
 import { cerrar, confirmarPrecio, enviarAlCliente, generarBorradorIA } from "@/lib/actions/cotizacion"
+import { HORAS_URGENTE, MOTIVOS, type ResultadoCierre } from "@/lib/motivos"
 import { etiquetaCanal, formatoFecha, formatoPesos } from "@/lib/format"
 import { MAX_SEGUIMIENTOS, type Estado } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -30,7 +31,9 @@ export function HiloCard({ hilo }: { hilo: HiloAsesor }) {
   const [texto, setTexto] = useState(cot.borrador_estado === "BORRADOR_IA" ? (cot.borrador_ia ?? "") : "")
   const [esBorradorIA, setEsBorradorIA] = useState(cot.borrador_estado === "BORRADOR_IA")
   const [precio, setPrecio] = useState(String(sugerido))
+  const [resultado, setResultado] = useState<ResultadoCierre>("ganada")
   const [motivo, setMotivo] = useState("")
+  const [detalle, setDetalle] = useState("")
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null)
   const [accion, setAccion] = useState<string | null>(null)
   const [pendiente, startTransition] = useTransition()
@@ -62,7 +65,14 @@ export function HiloCard({ hilo }: { hilo: HiloAsesor }) {
             {cot.cliente_nombre} · {cot.tipo_cliente} · {etiquetaCanal[cot.canal]} · {formatoFecha(cot.creada_en)}
           </p>
         </div>
-        <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold", ESTADO[cot.estado].clase)}>{ESTADO[cot.estado].label}</span>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", ESTADO[cot.estado].clase)}>{ESTADO[cot.estado].label}</span>
+          {!cerrada && hilo.horasEspera >= HORAS_URGENTE && (
+            <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
+              Urgente · {Math.floor(hilo.horasEspera)} h esperando
+            </span>
+          )}
+        </div>
       </header>
 
       {cot.mensaje && <p className="rounded-lg bg-muted px-3 py-2 text-sm leading-relaxed">{`"${cot.mensaje}"`}</p>}
@@ -180,20 +190,56 @@ export function HiloCard({ hilo }: { hilo: HiloAsesor }) {
       )}
 
       {cot.estado === "respondida" && (
-        <section className="flex flex-col gap-2" aria-label="Cerrar hilo">
-          <Label htmlFor={`motivo-${cot.id}`}>Cerrar con motivo</Label>
-          <Input id={`motivo-${cot.id}`} maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: compró en mostrador / precio alto" />
-          <div className="flex gap-2">
-            <Button disabled={pendiente || motivo.trim().length < 3} onClick={() => ejecutar("ganada", () => cerrar(cot.id, "ganada", motivo), "Hilo cerrado como ganado.")} className="bg-success text-success-foreground hover:bg-success/90">
-              {cargando("ganada") && <Loader2 className="animate-spin" aria-hidden="true" />}
-              Ganada
-            </Button>
-            <Button variant="outline" disabled={pendiente || motivo.trim().length < 3} onClick={() => ejecutar("perdida", () => cerrar(cot.id, "perdida", motivo), "Hilo cerrado como perdido.")}>
-              {cargando("perdida") && <Loader2 className="animate-spin" aria-hidden="true" />}
-              Perdida
-            </Button>
+        <fieldset className="flex flex-col gap-3" aria-label="Cerrar hilo">
+          <legend className="mb-1 text-sm font-medium">Cerrar hilo</legend>
+          <div className="flex gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Resultado">
+            {(["ganada", "perdida"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                role="radio"
+                aria-checked={resultado === r}
+                onClick={() => {
+                  setResultado(r)
+                  setMotivo("")
+                }}
+                className={cn(
+                  "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  resultado === r ? (r === "ganada" ? "bg-success text-success-foreground" : "bg-card text-foreground shadow-sm") : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {r === "ganada" ? "Ganada" : "Perdida"}
+              </button>
+            ))}
           </div>
-        </section>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`motivo-${cot.id}`}>Motivo</Label>
+            <select
+              id={`motivo-${cot.id}`}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Elige un motivo…</option>
+              {MOTIVOS[resultado].map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`detalle-${cot.id}`}>Detalle <span className="font-normal text-muted-foreground">(opcional)</span></Label>
+            <Input id={`detalle-${cot.id}`} maxLength={200} value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Ej.: almacén de la 13 lo dejó en $250.000" />
+          </div>
+          <Button
+            disabled={pendiente || !motivo}
+            onClick={() => ejecutar("cerrar", () => cerrar(cot.id, resultado, motivo, detalle), resultado === "ganada" ? "Hilo cerrado como ganado." : "Hilo cerrado como perdido.")}
+            variant={resultado === "ganada" ? "default" : "outline"}
+            className={cn("self-start", resultado === "ganada" && "bg-success text-success-foreground hover:bg-success/90")}
+          >
+            {cargando("cerrar") && <Loader2 className="animate-spin" aria-hidden="true" />}
+            Cerrar como {resultado}
+          </Button>
+        </fieldset>
       )}
       {cerrada && cot.motivo && <p className="text-sm text-muted-foreground">Motivo: {cot.motivo}</p>}
 

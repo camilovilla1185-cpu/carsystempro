@@ -11,6 +11,7 @@ export type HiloAsesor = {
   piso: number
   sugerido: number
   eventos: EventoAuditoria[]
+  horasEspera: number
 }
 
 const VISTAS = [
@@ -22,7 +23,9 @@ const VISTAS = [
 export function BandejaAsesor({ hilos }: { hilos: HiloAsesor[] }) {
   const [vista, setVista] = useState<(typeof VISTAS)[number]["id"]>("pendiente")
   const actual = VISTAS.find((v) => v.id === vista)!
-  const visibles = hilos.filter((h) => actual.filtro(h.cot))
+  const visibles = hilos
+    .filter((h) => actual.filtro(h.cot))
+    .sort((a, b) => (vista === "cerrada" ? a.horasEspera - b.horasEspera : b.horasEspera - a.horasEspera))
 
   return (
     <div className="flex flex-col gap-5">

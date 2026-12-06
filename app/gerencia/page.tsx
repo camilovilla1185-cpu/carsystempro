@@ -8,7 +8,9 @@ import { TablaTarifas } from "@/components/tabla-tarifas"
 import { formatoFecha } from "@/lib/format"
 import { reporte } from "@/lib/reporte"
 import { puede, requerirSesion } from "@/lib/sesion"
-import { getEmpresa, getReferencias, listarAuditoria } from "@/lib/store"
+import { getEmpresa, getReferencias, listarAuditoria, listarCotizaciones } from "@/lib/store"
+import { makeConfigurado } from "@/lib/make"
+import { PanelOperacion } from "@/components/gerencia/panel-operacion"
 
 export const metadata: Metadata = { title: "Tablero de gerencia · Carsystem" }
 export const dynamic = "force-dynamic"
@@ -17,7 +19,7 @@ export default async function GerenciaPage() {
   const sesion = await requerirSesion("/gerencia")
   if (!puede(sesion.rol, "administrar")) return <AccesoRestringido rolesPermitidos="gerencia" rolActual={sesion.rol} />
 
-  const [r, refs, empresa, auditoria] = await Promise.all([reporte(), getReferencias(), getEmpresa(), listarAuditoria()])
+  const [r, refs, empresa, auditoria, cots] = await Promise.all([reporte(), getReferencias(), getEmpresa(), listarAuditoria(), listarCotizaciones()])
   const t = r.actual.totales
 
   return (
@@ -65,6 +67,8 @@ export default async function GerenciaPage() {
           </div>
         ))}
       </section>
+
+      <PanelOperacion cotizaciones={cots} referencias={refs} makeActivo={makeConfigurado()} />
 
       <FormEmpresa empresa={empresa} />
 

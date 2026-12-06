@@ -3,6 +3,8 @@
 import { generateText } from "ai"
 import { revalidatePath } from "next/cache"
 import { formatoFecha, formatoPesos } from "../format"
+import { notificarMake } from "../make"
+import { motivoBase, motivoValido, STOCK_MINIMO } from "../motivos"
 import { pisoMinimo, precioSugerido, vigenciaDesde } from "../rules"
 import { autorizar, firmaValida } from "../sesion"
 import { crearCotizacion, descontarExistencia, getCotizacion, getReferencia, getReferencias, registrar, transicionar } from "../store"
@@ -79,6 +81,7 @@ export async function cotizar(input: SolicitudCotizacion): Promise<Resultado<Cot
   }
 
   revalidatePath("/", "layout")
+  void notificarMake({ evento: "cotizacion_creada", cotizacion_id: cot.id, referencia_id: cot.referencia_id, estado: cot.estado, precio })
   return { ok: true, data: { id: cot.id, sinStock: !conStock, precio, cantidad: cot.cantidad, vigenciaHasta: vigencia } }
 }
 
@@ -252,13 +255,14 @@ export async function confirmarPrecio(cotizacionId: string, precio: number): Pro
 }
 
 /** Cierra el hilo como ganada o perdida. Motivo obligatorio; ganada descuenta existencias. */
-export async function cerrar(cotizacionId: string, resultado: "ganada" | "perdida", motivo: string): Promise<Resultado<null>> {
+export async function cerrar(cotizacionId: string, resultado: "ganada" | "perdida", motivo: string, detalle = ""): Promise<Resultado<null>> {
   const auth = await autorizar("atenderHilos")
   if ("error" in auth) return { ok: false, error: auth.error }
   const { sesion } = auth
   if (resultado !== "ganada" && resultado !== "perdida") return { ok: false, error: "Resultado inválido." }
-  const motivoLimpio = String(motivo ?? "").trim().slice(0, 300)
-  if (motivoLimpio.length < 3) return { ok: false, error: "El motivo es obligatorio para cerrar." }
+  if (!motivoValido(resultado, String(motivo ?? ""))) return { ok: false, error: "Elige un motivo de la lista." }
+  const detalleLimpio = String(detalle ?? "").replace(/\s+/g, " ").trim().slice(0, 200)
+  const motivoLimpio = detalleLimpio ? `${motivo} · ${detalleLimpio}` : motivo
 
   const cot = await transicionar(cotizacionId, ["respondida"], {
     estado: resultado,
@@ -271,7 +275,12 @@ export async function cerrar(cotizacionId: string, resultado: "ganada" | "perdid
   if (resultado === "ganada") {
     const descontada = await descontarExistencia(cot.referencia_id)
     await registrar({ usuario_correo: sesion.correo, rol: sesion.rol, entidad: "referencia", entidad_id: cot.referencia_id, accion: descontada ? "existencia descontada" : "venta bajo pedido", valor_anterior: null, valor_nuevo: `hilo ${cot.id.slice(0, 8)}` })
+    const ref = await getReferencia(cot.referencia_id)
+    if (descontada && ref && ref.existencias <= STOCK_MINIMO) {
+      void notificarMake({ evento: "stock_bajo", referencia_id: ref.id, existencias: ref.existencias })
+    }
   }
+  void notificarMake({ evento: "cotizacion_cerrada", cotizacion_id: cot.id, referencia_id: cot.referencia_id, estado: resultado, motivo: motivoBase(motivoLimpio), precio: cot.precio })
   await registrar({ usuario_correo: sesion.correo, rol: sesion.rol, entidad: "cotizacion", entidad_id: cot.id, accion: "cambio de estado", valor_anterior: "respondida", valor_nuevo: `${resultado} · ${motivoLimpio}` })
   revalidatePath("/", "layout")
   return { ok: true, data: null }
