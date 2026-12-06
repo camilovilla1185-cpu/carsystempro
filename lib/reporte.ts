@@ -23,6 +23,7 @@ export async function reporte() {
   const ganadas = cots.filter((c) => c.estado === "ganada").length
   const perdidas = cots.filter((c) => c.estado === "perdida").length
   const cerradas = ganadas + perdidas
+  const abiertas = cots.filter((c) => c.estado === "pendiente" || c.estado === "respondida")
 
   return {
     generadoEn: new Date().toISOString(),
@@ -40,6 +41,13 @@ export async function reporte() {
         perdidas,
       },
       referenciasConStock: conStock.size,
+      urgenciaAbiertas: {
+        alta: abiertas.filter((c) => c.urgencia === "alta").length,
+        media: abiertas.filter((c) => c.urgencia === "media").length,
+        baja: abiertas.filter((c) => c.urgencia === "baja").length,
+        sinClasificar: abiertas.filter((c) => !c.urgencia).length,
+      },
+      medianaRespuestaAltaHoras: mediana(respondidas.filter((c) => c.urgencia === "alta").map(horas)),
     },
   }
 }

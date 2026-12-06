@@ -11,6 +11,7 @@ import { puede, requerirSesion } from "@/lib/sesion"
 import { getEmpresa, getReferencias, listarAuditoria, listarCotizaciones } from "@/lib/store"
 import { makeConfigurado } from "@/lib/make"
 import { PanelOperacion } from "@/components/gerencia/panel-operacion"
+import { PanelUrgencia } from "@/components/gerencia/panel-urgencia"
 
 export const metadata: Metadata = { title: "Tablero de gerencia · Carsystem" }
 export const dynamic = "force-dynamic"
@@ -67,6 +68,8 @@ export default async function GerenciaPage() {
           </div>
         ))}
       </section>
+
+      <PanelUrgencia urgencia={r.actual.urgenciaAbiertas} medianaAltaHoras={r.actual.medianaRespuestaAltaHoras} />
 
       <PanelOperacion cotizaciones={cots} referencias={refs} makeActivo={makeConfigurado()} />
 
