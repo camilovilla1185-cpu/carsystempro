@@ -1,22 +1,27 @@
 import type { Metadata } from "next"
 import { AccesoRestringido } from "@/components/acceso-restringido"
 import { ActualizarButton } from "@/components/gerencia/actualizar-button"
+import { FormEmpresa } from "@/components/gerencia/form-empresa"
 import { KpiCard } from "@/components/gerencia/kpi-card"
+import { TablaAuditoria } from "@/components/tabla-auditoria"
+import { TablaTarifas } from "@/components/tabla-tarifas"
 import { formatoFecha } from "@/lib/format"
 import { reporte } from "@/lib/reporte"
-import { getRol } from "@/lib/rol"
+import { puede, requerirSesion } from "@/lib/sesion"
+import { getEmpresa, getReferencias, listarAuditoria } from "@/lib/store"
 
 export const metadata: Metadata = { title: "Tablero de gerencia · Carsystem" }
 export const dynamic = "force-dynamic"
 
 export default async function GerenciaPage() {
-  if ((await getRol()) !== "gerencia") return <AccesoRestringido rolesPermitidos="gerencia" />
+  const sesion = await requerirSesion("/gerencia")
+  if (!puede(sesion.rol, "administrar")) return <AccesoRestringido rolesPermitidos="gerencia" rolActual={sesion.rol} />
 
-  const r = await reporte()
+  const [r, refs, empresa, auditoria] = await Promise.all([reporte(), getReferencias(), getEmpresa(), listarAuditoria()])
   const t = r.actual.totales
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl font-extrabold tracking-tight text-primary md:text-4xl">Tablero de gerencia</h1>
@@ -35,11 +40,7 @@ export default async function GerenciaPage() {
           base={r.lineaBase.medianaRespuestaHoras}
           meta={r.metas.medianaRespuestaHoras}
           menorEsMejor
-          nota={
-            r.actual.medianaRespuestaAsesorHoras !== null
-              ? `Solo hilos sin stock (asesor): ${r.actual.medianaRespuestaAsesorHoras} h`
-              : "Aún no hay respuestas del asesor."
-          }
+          nota={r.actual.medianaRespuestaAsesorHoras !== null ? `Solo hilos sin stock (asesor): ${r.actual.medianaRespuestaAsesorHoras} h` : "Aún no hay respuestas del asesor."}
         />
         <KpiCard
           titulo="Tasa de cierre"
@@ -63,6 +64,15 @@ export default async function GerenciaPage() {
             <span className="font-heading text-2xl font-bold text-primary">{valor}</span>
           </div>
         ))}
+      </section>
+
+      <FormEmpresa empresa={empresa} />
+
+      <TablaTarifas referencias={refs} editable />
+
+      <section aria-labelledby="titulo-auditoria" className="flex flex-col gap-3">
+        <h2 id="titulo-auditoria" className="text-xl font-bold text-primary">Historial / Auditoría</h2>
+        <TablaAuditoria eventos={auditoria} />
       </section>
 
       <p className="text-sm leading-relaxed text-muted-foreground">

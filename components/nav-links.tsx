@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/cliente", label: "Cliente" },
   { href: "/asesor", label: "Asesor" },
   { href: "/gerencia", label: "Gerencia" },
+  { href: "/seguridad", label: "Seguridad y Nube" },
 ]
 
 export function NavLinks() {

@@ -11,7 +11,7 @@ export const config = {
 export const lineaBase = { medianaRespuestaHoras: 4, tasaCierrePct: 45.8, fuente: "COT-01, INT-01" } as const
 export const metas = { medianaRespuestaHoras: 2, tasaCierrePct: 60 } as const
 
-export const referenciasSeed: Referencia[] = [
+const referenciasBase: Omit<Referencia, "margen_minimo_pct">[] = [
   { id: "R01", nombre: "Pastillas de freno delanteras", categoria: "frenos", marca: "Renault", linea: "Logan", anio: 2018, costo: 60000, precio_lista: 95000, existencias: 8 },
   { id: "R02", nombre: "Disco de freno", categoria: "frenos", marca: "Chevrolet", linea: "Spark GT", anio: 2016, costo: 85000, precio_lista: 130000, existencias: 5 },
   { id: "R03", nombre: "Kit de distribución", categoria: "motor", marca: "Mazda", linea: "2", anio: 2017, costo: 210000, precio_lista: 320000, existencias: 0 },
@@ -26,11 +26,28 @@ export const referenciasSeed: Referencia[] = [
   { id: "R12", nombre: "Filtro de aire", categoria: "filtros", marca: "Renault", linea: "Kwid", anio: 2020, costo: 18000, precio_lista: 32000, existencias: 10 },
 ]
 
+export const referenciasSeed: Referencia[] = referenciasBase.map((r) => ({ ...r, margen_minimo_pct: config.margenMinimoPct }))
+
+/** Correo del cliente ficticio dueño del historial (está en la lista blanca de integrantes). */
+export const CORREO_CLIENTE_DEMO = "cliente@carsystem.test"
+
 /** Historial simulado para que el tablero tenga datos desde el primer momento (solo store en memoria). */
 export function historialSeed(): Cotizacion[] {
   const ahora = Date.now()
   const h = (horas: number) => new Date(ahora - horas * 3600_000).toISOString()
-  const base = { autorizacion_1581: true, mensaje: null, borrador_ia: null, vigencia_hasta: null }
+  const base = {
+    autorizacion_1581: true,
+    autoriza_seguimiento: false,
+    baja: false,
+    cliente_nombre: "Cliente de prueba",
+    cliente_correo: CORREO_CLIENTE_DEMO,
+    cantidad: 1,
+    mensaje: null,
+    borrador_ia: null,
+    borrador_estado: null,
+    mensajes: [],
+    vigencia_hasta: null,
+  }
   return [
     { ...base, id: "hist-01", referencia_id: "R03", tipo_cliente: "taller", canal: "whatsapp", precio: 288000, estado: "ganada", motivo: "Taller recurrente, aceptó tiempo de importación", usuario: "asesor", creada_en: h(52), respondida_en: h(49), cerrada_en: h(47) },
     { ...base, id: "hist-02", referencia_id: "R08", tipo_cliente: "particular", canal: "instagram", precio: 265000, estado: "perdida", motivo: "Consiguió más barato en otro almacén", usuario: "asesor", creada_en: h(40), respondida_en: h(34), cerrada_en: h(30) },

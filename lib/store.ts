@@ -1,135 +1,169 @@
 import "server-only"
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import { historialSeed, referenciasSeed } from "./seed"
-import type { Cotizacion, Estado, EventoAuditoria, Referencia } from "./types"
+import type { Cotizacion, Empresa, Estado, EventoAuditoria, Referencia } from "./types"
 
-// Capa de datos. Usa Supabase si hay variables de entorno; si no, un store en memoria
-// (solo para demo: se reinicia con el servidor y no se comparte entre instancias en Vercel).
+// Capa de datos única. Store en memoria del servidor (plan gratuito, sin base de datos):
+// se reinicia con el servidor, por eso existen snapshots y respaldo JSON (control 7).
+// Para producción, reemplazar estas funciones por Supabase/Neon/Google Sheets sin tocar las pantallas.
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-export const backend: "supabase" | "memoria" = url && key ? "supabase" : "memoria"
+export const backend = "memoria" as const
 
-type Mem = { referencias: Referencia[]; cotizaciones: Cotizacion[]; auditoria: EventoAuditoria[] }
+export type DatosCaso = { referencias: Referencia[]; cotizaciones: Cotizacion[]; empresa: Empresa }
+export type Snapshot = { id: string; nombre: string; creado_en: string; datos: DatosCaso }
+
+type Mem = {
+  datos: DatosCaso
+  /** Append-only: restaurar datos nunca borra la auditoría. */
+  auditoria: EventoAuditoria[]
+  snapshots: Snapshot[]
+}
+
+const EMPRESA_INICIAL: Empresa = { nombre: "Carsystem", logo: null }
+
+function datosIniciales(): DatosCaso {
+  return { referencias: structuredClone(referenciasSeed), cotizaciones: historialSeed(), empresa: structuredClone(EMPRESA_INICIAL) }
+}
 
 // globalThis evita que el hot reload de desarrollo borre el store en cada cambio.
-const g = globalThis as unknown as { __carsystemMem?: Mem; __carsystemSb?: SupabaseClient }
+const g = globalThis as unknown as { __carsystemMem2?: Mem }
 
 function mem(): Mem {
-  g.__carsystemMem ??= {
-    referencias: structuredClone(referenciasSeed),
-    cotizaciones: historialSeed(),
-    auditoria: [],
+  if (!g.__carsystemMem2) {
+    const datos = datosIniciales()
+    g.__carsystemMem2 = {
+      datos,
+      auditoria: [],
+      snapshots: [{ id: "inicial", nombre: "Snapshot inicial (expediente del caso)", creado_en: new Date().toISOString(), datos: structuredClone(datos) }],
+    }
   }
-  return g.__carsystemMem
+  return g.__carsystemMem2
 }
 
-function sb(): SupabaseClient {
-  g.__carsystemSb ??= createClient(url!, key!, { auth: { persistSession: false } })
-  return g.__carsystemSb
-}
-
-function fallar(contexto: string, error: { message: string } | null): never {
-  throw new Error(`[${contexto}] ${error?.message ?? "error desconocido"}`)
-}
+// ---------- Referencias ----------
 
 export async function getReferencias(): Promise<Referencia[]> {
-  if (backend === "memoria") return mem().referencias
-  const { data, error } = await sb().from("referencias").select("*").order("id")
-  if (error) fallar("referencias", error)
-  return data as Referencia[]
+  return mem().datos.referencias
 }
 
 export async function getReferencia(id: string): Promise<Referencia | null> {
-  if (backend === "memoria") return mem().referencias.find((r) => r.id === id) ?? null
-  const { data, error } = await sb().from("referencias").select("*").eq("id", id).maybeSingle()
-  if (error) fallar("referencia", error)
-  return data as Referencia | null
+  return mem().datos.referencias.find((r) => r.id === id) ?? null
+}
+
+export async function actualizarReferencia(id: string, cambios: Partial<Pick<Referencia, "precio_lista" | "margen_minimo_pct">>) {
+  const ref = mem().datos.referencias.find((r) => r.id === id)
+  if (!ref) return null
+  const anterior = { ...ref }
+  Object.assign(ref, cambios)
+  return { anterior, actual: ref }
 }
 
 /** Descuenta una unidad solo si hay existencias. Devuelve true si descontó. */
 export async function descontarExistencia(id: string): Promise<boolean> {
-  if (backend === "memoria") {
-    const ref = mem().referencias.find((r) => r.id === id)
-    if (!ref || ref.existencias <= 0) return false
-    ref.existencias -= 1
-    return true
-  }
-  const ref = await getReferencia(id)
+  const ref = mem().datos.referencias.find((r) => r.id === id)
   if (!ref || ref.existencias <= 0) return false
-  // Condición optimista: solo actualiza si nadie cambió las existencias entre lectura y escritura.
-  const { data, error } = await sb()
-    .from("referencias")
-    .update({ existencias: ref.existencias - 1 })
-    .eq("id", id)
-    .eq("existencias", ref.existencias)
-    .select("id")
-  if (error) fallar("descontar", error)
-  return (data?.length ?? 0) > 0
+  ref.existencias -= 1
+  return true
 }
 
-export async function crearCotizacion(
-  cot: Omit<Cotizacion, "id" | "motivo" | "borrador_ia" | "cerrada_en" | "usuario">,
-): Promise<Cotizacion> {
-  const row: Cotizacion = { ...cot, id: crypto.randomUUID(), motivo: null, borrador_ia: null, cerrada_en: null, usuario: null }
-  if (backend === "memoria") {
-    mem().cotizaciones.push(row)
-    return row
-  }
-  const { data, error } = await sb().from("cotizaciones").insert(row).select().single()
-  if (error) fallar("crear cotización", error)
-  return data as Cotizacion
+// ---------- Cotizaciones ----------
+
+export async function crearCotizacion(cot: Omit<Cotizacion, "id">): Promise<Cotizacion> {
+  const row: Cotizacion = { ...cot, id: crypto.randomUUID() }
+  mem().datos.cotizaciones.push(row)
+  return row
 }
 
 /**
  * Actualiza una cotización solo si su estado actual es uno de `desde`.
  * Así no se puede confirmar ni cerrar dos veces el mismo hilo.
  */
-export async function transicionar(
-  id: string,
-  desde: Estado[],
-  cambios: Partial<Cotizacion>,
-): Promise<Cotizacion | null> {
-  if (backend === "memoria") {
-    const row = mem().cotizaciones.find((c) => c.id === id)
-    if (!row || !desde.includes(row.estado)) return null
-    Object.assign(row, cambios)
-    return row
-  }
-  const { data, error } = await sb().from("cotizaciones").update(cambios).eq("id", id).in("estado", desde).select()
-  if (error) fallar("actualizar cotización", error)
-  return (data?.[0] as Cotizacion) ?? null
+export async function transicionar(id: string, desde: Estado[], cambios: Partial<Cotizacion>): Promise<Cotizacion | null> {
+  const row = mem().datos.cotizaciones.find((c) => c.id === id)
+  if (!row || !desde.includes(row.estado)) return null
+  Object.assign(row, cambios)
+  return row
 }
 
 export async function getCotizacion(id: string): Promise<Cotizacion | null> {
-  if (backend === "memoria") return mem().cotizaciones.find((c) => c.id === id) ?? null
-  const { data, error } = await sb().from("cotizaciones").select("*").eq("id", id).maybeSingle()
-  if (error) fallar("cotización", error)
-  return data as Cotizacion | null
+  return mem().datos.cotizaciones.find((c) => c.id === id) ?? null
 }
 
 export async function listarCotizaciones(): Promise<Cotizacion[]> {
-  if (backend === "memoria") {
-    return [...mem().cotizaciones].sort((a, b) => b.creada_en.localeCompare(a.creada_en))
-  }
-  const { data, error } = await sb().from("cotizaciones").select("*").order("creada_en", { ascending: false })
-  if (error) fallar("cotizaciones", error)
-  return data as Cotizacion[]
+  return [...mem().datos.cotizaciones].sort((a, b) => b.creada_en.localeCompare(a.creada_en))
 }
 
-export async function registrar(evento: Omit<EventoAuditoria, "id" | "en">) {
-  const row: EventoAuditoria = { ...evento, id: crypto.randomUUID(), en: new Date().toISOString() }
-  if (backend === "memoria") {
-    mem().auditoria.push(row)
-    return
-  }
-  const { error } = await sb().from("auditoria").insert(row)
-  if (error) fallar("auditoría", error)
+export async function listarCotizacionesDe(correo: string): Promise<Cotizacion[]> {
+  const c = correo.toLowerCase()
+  return (await listarCotizaciones()).filter((x) => x.cliente_correo.toLowerCase() === c)
+}
+
+// ---------- Empresa ----------
+
+export async function getEmpresa(): Promise<Empresa> {
+  return mem().datos.empresa
+}
+
+export async function setEmpresa(cambios: Partial<Empresa>) {
+  const anterior = { ...mem().datos.empresa }
+  Object.assign(mem().datos.empresa, cambios)
+  return anterior
+}
+
+// ---------- Auditoría (control 6) ----------
+
+export async function registrar(evento: Omit<EventoAuditoria, "id" | "fecha_hora">) {
+  const recortar = (v: string | null) => (v && v.length > 240 ? `${v.slice(0, 240)}…` : v)
+  mem().auditoria.push({
+    ...evento,
+    valor_anterior: recortar(evento.valor_anterior),
+    valor_nuevo: recortar(evento.valor_nuevo),
+    id: crypto.randomUUID(),
+    fecha_hora: new Date().toISOString(),
+  })
 }
 
 export async function listarAuditoria(): Promise<EventoAuditoria[]> {
-  if (backend === "memoria") return mem().auditoria
-  const { data, error } = await sb().from("auditoria").select("*").order("en")
-  if (error) fallar("auditoría", error)
-  return data as EventoAuditoria[]
+  return mem().auditoria
+}
+
+// ---------- Respaldo y restauración (control 7) ----------
+
+export async function exportarDatos(): Promise<DatosCaso> {
+  return structuredClone(mem().datos)
+}
+
+export async function listarSnapshots() {
+  return mem().snapshots.map(({ id, nombre, creado_en, datos }) => ({
+    id,
+    nombre,
+    creado_en,
+    cotizaciones: datos.cotizaciones.length,
+    referencias: datos.referencias.length,
+  }))
+}
+
+export async function tomarSnapshot(nombre: string) {
+  const s: Snapshot = { id: crypto.randomUUID(), nombre, creado_en: new Date().toISOString(), datos: structuredClone(mem().datos) }
+  mem().snapshots.push(s)
+  // Se conservan el inicial y los 5 más recientes.
+  if (mem().snapshots.length > 6) mem().snapshots.splice(1, mem().snapshots.length - 6)
+  return s
+}
+
+export async function restaurarSnapshot(id: string) {
+  const s = mem().snapshots.find((x) => x.id === id)
+  if (!s) return null
+  mem().datos = structuredClone(s.datos)
+  return s
+}
+
+export async function restaurarDatos(datos: DatosCaso) {
+  mem().datos = structuredClone(datos)
+}
+
+/** Simulación de incidente: alguien borra todas las cotizaciones. */
+export async function borrarCotizaciones() {
+  const n = mem().datos.cotizaciones.length
+  mem().datos.cotizaciones = []
+  return n
 }

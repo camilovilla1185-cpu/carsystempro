@@ -7,14 +7,14 @@ import { Label } from "@/components/ui/label"
 import { etiquetaCategoria } from "@/lib/format"
 import type { ReferenciaPublica } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { FormularioCotizacion } from "./formulario-cotizacion"
+import { FormularioCotizacion, type Contacto } from "./formulario-cotizacion"
 
 const UNIVERSAL = "Universal"
 
 const selectClass =
   "h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
 
-export function CatalogoCliente({ referencias }: { referencias: ReferenciaPublica[] }) {
+export function CatalogoCliente({ referencias, contacto }: { referencias: ReferenciaPublica[]; contacto: Contacto }) {
   const [texto, setTexto] = useState("")
   const [marca, setMarca] = useState("")
   const [linea, setLinea] = useState("")
@@ -118,7 +118,7 @@ export function CatalogoCliente({ referencias }: { referencias: ReferenciaPublic
       </section>
 
       <aside className="lg:sticky lg:top-24 lg:self-start">
-        <FormularioCotizacion key={seleccion?.id ?? "vacio"} referencia={seleccion} />
+        <FormularioCotizacion key={seleccion?.id ?? "vacio"} referencia={seleccion} contacto={contacto} />
       </aside>
     </div>
   )

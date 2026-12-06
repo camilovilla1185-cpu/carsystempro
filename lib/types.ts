@@ -16,39 +16,71 @@ export type Referencia = {
   anio: number
   costo: number
   precio_lista: number
+  margen_minimo_pct: number
   existencias: number
   nota_asesoria?: string | null
 }
 
-/** Lo único que puede viajar al navegador del cliente: sin costo ni precio de lista. */
-export type ReferenciaPublica = Omit<Referencia, "costo" | "precio_lista" | "nota_asesoria">
+/** Lo único que puede viajar al navegador del cliente: sin costo, precio de lista ni margen. */
+export type ReferenciaPublica = Pick<Referencia, "id" | "nombre" | "categoria" | "marca" | "linea" | "anio" | "existencias">
+
+export type Mensaje = {
+  id: string
+  tipo: "respuesta" | "seguimiento" | "sistema"
+  texto: string
+  enviado_en: string
+  por: string
+  /** "ia_aprobada": borrador de IA que un humano aprobó explícitamente. */
+  origen: "ia_aprobada" | "manual" | "sistema"
+}
+
+export const MAX_SEGUIMIENTOS = 2
 
 export type Cotizacion = {
   id: string
   referencia_id: string
+  cliente_nombre: string
+  cliente_correo: string
+  cantidad: number
   tipo_cliente: TipoCliente
   canal: Canal
   autorizacion_1581: boolean
+  autoriza_seguimiento: boolean
+  baja: boolean
   mensaje: string | null
   precio: number | null
   vigencia_hasta: string | null
   estado: Estado
   motivo: string | null
+  /** Texto generado por IA. Nunca llega al cliente mientras borrador_estado sea BORRADOR_IA. */
   borrador_ia: string | null
+  borrador_estado: "BORRADOR_IA" | null
+  mensajes: Mensaje[]
   usuario: string | null
   creada_en: string
   respondida_en: string | null
   cerrada_en: string | null
 }
 
+export type ActorAuditoria = Rol | "sistema" | "ia" | "anonimo"
+
 export type EventoAuditoria = {
   id: string
-  entidad: "cotizacion" | "referencia"
-  entidad_id: string
+  fecha_hora: string
+  usuario_correo: string
+  rol: ActorAuditoria
+  entidad: "cotizacion" | "referencia" | "sesion" | "datos" | "empresa"
+  entidad_id: string | null
   accion: string
-  usuario: Rol | "sistema" | "ia"
-  detalle: string | null
-  en: string
+  valor_anterior: string | null
+  valor_nuevo: string | null
 }
 
-export type Resultado<T> = { ok: true; data: T } | { ok: false; error: string }
+export type Empresa = {
+  nombre: string
+  logo: { tipo: string; base64: string; actualizado_en: string } | null
+}
+
+export type Sesion = { correo: string; nombre: string; rol: Rol }
+
+export type Resultado<T> = { ok: true; data: T } | { ok: false; error: string; campos?: Record<string, string> }

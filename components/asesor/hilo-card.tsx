@@ -1,188 +1,208 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { Check, Copy, Loader2, Sparkles } from "lucide-react"
+import { Loader2, Send, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { HiloTimeline } from "@/components/hilo-timeline"
-import { cerrar, confirmarPrecio, generarBorradorIA } from "@/lib/actions"
-import { etiquetaCanal, formatoDuracion, formatoFecha, formatoPesos } from "@/lib/format"
+import { cerrar, confirmarPrecio, enviarAlCliente, generarBorradorIA } from "@/lib/actions/cotizacion"
+import { etiquetaCanal, formatoFecha, formatoPesos } from "@/lib/format"
+import { MAX_SEGUIMIENTOS, type Estado } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import type { HiloAsesor } from "./bandeja-asesor"
 
+const ESTADO: Record<Estado, { label: string; clase: string }> = {
+  pendiente: { label: "Pendiente", clase: "bg-warning-soft text-accent" },
+  respondida: { label: "Con precio", clase: "bg-secondary text-primary" },
+  ganada: { label: "Ganada", clase: "bg-success-soft text-success" },
+  perdida: { label: "Perdida", clase: "bg-muted text-muted-foreground" },
+}
+
 export function HiloCard({ hilo }: { hilo: HiloAsesor }) {
   const { cot, ref, piso, sugerido, eventos } = hilo
-  const [precio, setPrecio] = useState(String(cot.precio ?? sugerido))
-  const [motivo, setMotivo] = useState("")
-  const [borrador, setBorrador] = useState(cot.borrador_ia ?? "")
-  const [error, setError] = useState<string | null>(null)
-  const [copiado, setCopiado] = useState(false)
-  const [accion, setAccion] = useState<string | null>(null)
-  const [, startTransition] = useTransition()
-
-  const precioNum = Number(precio)
-  const bajoPiso = precio !== "" && precioNum < piso
-  const margen = precioNum > 0 ? Math.round(((precioNum - ref.costo) / precioNum) * 100) : null
   const cerrada = cot.estado === "ganada" || cot.estado === "perdida"
+  const respuestas = cot.mensajes.filter((m) => m.tipo === "respuesta").length
+  const seguimientos = cot.mensajes.filter((m) => m.tipo === "seguimiento").length
+  const bloqueoSeguimiento = respuestas > 0 && (!cot.autoriza_seguimiento || cot.baja || seguimientos >= MAX_SEGUIMIENTOS)
 
-  function ejecutar(nombre: string, fn: () => Promise<{ ok: boolean; error?: string }>) {
-    setError(null)
+  const [texto, setTexto] = useState(cot.borrador_estado === "BORRADOR_IA" ? (cot.borrador_ia ?? "") : "")
+  const [esBorradorIA, setEsBorradorIA] = useState(cot.borrador_estado === "BORRADOR_IA")
+  const [precio, setPrecio] = useState(String(sugerido))
+  const [motivo, setMotivo] = useState("")
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null)
+  const [accion, setAccion] = useState<string | null>(null)
+  const [pendiente, startTransition] = useTransition()
+
+  function ejecutar(nombre: string, fn: () => Promise<{ ok: boolean; error?: string }>, exito: string, despues?: () => void) {
+    setAviso(null)
     setAccion(nombre)
     startTransition(async () => {
       const r = await fn()
-      if (!r.ok) setError(r.error ?? "Algo salió mal.")
       setAccion(null)
+      if (r.ok) {
+        setAviso({ ok: true, texto: exito })
+        despues?.()
+      } else setAviso({ ok: false, texto: r.error ?? "Error" })
     })
   }
 
-  async function copiar() {
-    await navigator.clipboard.writeText(borrador)
-    setCopiado(true)
-    setTimeout(() => setCopiado(false), 1500)
-  }
+  const cargando = (n: string) => pendiente && accion === n
+  const precioNum = Number(precio)
+  const bajoPiso = Number.isFinite(precioNum) && precioNum < piso
 
   return (
     <article className="flex flex-col gap-4 rounded-2xl bg-card p-5 shadow-sm ring-1 ring-border">
-      <header className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span className="font-mono">#{cot.id.slice(0, 8)}</span>
-          <EstadoBadge estado={cot.estado} />
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-mono text-xs text-muted-foreground">#{cot.id.slice(0, 8)}</span>
+          <h3 className="font-bold leading-snug text-primary">{ref.nombre} <span className="font-normal text-muted-foreground">x{cot.cantidad}</span></h3>
+          <p className="text-sm text-muted-foreground">
+            {cot.cliente_nombre} · {cot.tipo_cliente} · {etiquetaCanal[cot.canal]} · {formatoFecha(cot.creada_en)}
+          </p>
         </div>
-        <h2 className="text-base font-bold leading-snug text-primary">{ref.nombre}</h2>
-        <p className="text-sm text-muted-foreground">
-          {ref.marca} {ref.linea}{ref.anio ? ` ${ref.anio}` : ""} · {cot.tipo_cliente} · {etiquetaCanal[cot.canal]} · {formatoFecha(cot.creada_en)}
-        </p>
+        <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold", ESTADO[cot.estado].clase)}>{ESTADO[cot.estado].label}</span>
       </header>
 
-      {cot.mensaje && <blockquote className="rounded-lg bg-muted px-3 py-2 text-sm leading-relaxed">{`"${cot.mensaje}"`}</blockquote>}
-      {ref.nota_asesoria && (
-        <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm font-medium text-accent">Verificar: {ref.nota_asesoria}</p>
-      )}
+      {cot.mensaje && <p className="rounded-lg bg-muted px-3 py-2 text-sm leading-relaxed">{`"${cot.mensaje}"`}</p>}
 
       <dl className="grid grid-cols-3 gap-2 text-xs">
-        <Dato label="Costo" valor={formatoPesos(ref.costo)} />
-        <Dato label="Piso mínimo" valor={formatoPesos(piso)} />
-        <Dato label="Existencias" valor={String(ref.existencias)} />
+        {[
+          ["Costo", formatoPesos(ref.costo)],
+          ["Piso mínimo", formatoPesos(piso)],
+          ["Existencias", String(ref.existencias)],
+        ].map(([k, v]) => (
+          <div key={k} className="rounded-lg bg-muted px-2.5 py-1.5">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="font-semibold text-foreground">{v}</dd>
+          </div>
+        ))}
       </dl>
 
-      {cot.estado === "pendiente" && (
-        <section aria-label="Borrador de respuesta" className="flex flex-col gap-2">
+      <p className="text-xs text-muted-foreground">
+        Seguimiento: {cot.autoriza_seguimiento ? (cot.baja ? "se dio de baja" : `autorizado · ${seguimientos}/${MAX_SEGUIMIENTOS} usados`) : "no autorizado"}
+      </p>
+
+      {cot.mensajes.length > 0 && (
+        <ol aria-label="Mensajes enviados al cliente" className="flex flex-col gap-2">
+          {cot.mensajes.map((m) => (
+            <li key={m.id} className="rounded-lg border border-border px-3 py-2 text-xs leading-relaxed">
+              <span className="font-semibold text-primary">{m.tipo === "seguimiento" ? "Seguimiento" : m.tipo === "respuesta" ? "Respuesta" : "Sistema"}</span>
+              <span className="text-muted-foreground"> · {m.origen === "ia_aprobada" ? "IA aprobada" : m.origen} · {m.por}</span>
+              <span className="mt-1 block whitespace-pre-line text-foreground">{m.texto}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {!cerrada && !bloqueoSeguimiento && (
+        <section className="flex flex-col gap-2" aria-label="Redactar mensaje">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">Borrador de respuesta</span>
+            <Label htmlFor={`borrador-${cot.id}`} className="flex items-center gap-2">
+              {respuestas > 0 ? `Seguimiento ${seguimientos + 1}/${MAX_SEGUIMIENTOS}` : "Respuesta al cliente"}
+              {esBorradorIA && <span className="rounded bg-warning-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">BORRADOR_IA · no visible al cliente</span>}
+            </Label>
             <Button
               size="sm"
               variant="outline"
-              disabled={accion !== null}
+              disabled={pendiente}
               onClick={() =>
                 ejecutar("ia", async () => {
                   const r = await generarBorradorIA(cot.id)
-                  if (r.ok) setBorrador(r.data.borrador)
+                  if (r.ok) {
+                    setTexto(r.data.borrador)
+                    setEsBorradorIA(true)
+                  }
                   return r
-                })
+                }, "Borrador listo. Revísalo antes de enviarlo.")
               }
             >
-              {accion === "ia" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-              {borrador ? "Regenerar con IA" : "Redactar con IA"}
+              {cargando("ia") ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+              {texto ? "Regenerar con IA" : "Redactar con IA"}
             </Button>
           </div>
-          {borrador ? (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`borrador-${cot.id}`} className="sr-only">Borrador editable</Label>
-              <Textarea id={`borrador-${cot.id}`} rows={5} value={borrador} onChange={(e) => setBorrador(e.target.value)} />
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>La IA no incluye precios; tú los confirmas abajo.</span>
-                <button type="button" onClick={copiar} className="flex items-center gap-1 font-medium text-primary hover:underline">
-                  {copiado ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-                  {copiado ? "Copiado" : "Copiar"}
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <Textarea
+            id={`borrador-${cot.id}`}
+            rows={5}
+            maxLength={1200}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            placeholder="Escribe o genera un borrador con IA."
+          />
+          <Button
+            disabled={pendiente || texto.trim().length < 10}
+            onClick={() =>
+              ejecutar("enviar", () => enviarAlCliente(cot.id, texto), "Mensaje enviado al cliente.", () => {
+                setTexto("")
+                setEsBorradorIA(false)
+              })
+            }
+            className="self-start bg-primary text-primary-foreground"
+          >
+            {cargando("enviar") ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+            {esBorradorIA ? "Aprobar y enviar al cliente" : "Enviar al cliente"}
+          </Button>
         </section>
       )}
+      {!cerrada && bloqueoSeguimiento && (
+        <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">No se pueden enviar más mensajes: {cot.baja ? "el cliente se dio de baja" : !cot.autoriza_seguimiento ? "no autorizó seguimiento" : "límite de seguimientos alcanzado"}.</p>
+      )}
 
-      {!cerrada && (
-        <section aria-label="Precio" className="flex flex-col gap-2">
-          <Label htmlFor={`precio-${cot.id}`}>{cot.estado === "pendiente" ? "Precio a confirmar" : "Precio confirmado"}</Label>
+      {cot.estado === "pendiente" && (
+        <section className="flex flex-col gap-2" aria-label="Confirmar precio">
+          <Label htmlFor={`precio-${cot.id}`}>Precio por unidad (sugerido {formatoPesos(sugerido)})</Label>
           <div className="flex gap-2">
             <Input
               id={`precio-${cot.id}`}
+              type="number"
               inputMode="numeric"
+              min={piso}
+              step={100}
               value={precio}
-              onChange={(e) => setPrecio(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => setPrecio(e.target.value)}
               aria-invalid={bajoPiso}
-              aria-describedby={`precio-ayuda-${cot.id}`}
-              className="h-9"
+              aria-describedby={`piso-${cot.id}`}
             />
             <Button
-              disabled={accion !== null || bajoPiso || !precio}
-              onClick={() => ejecutar("precio", () => confirmarPrecio(cot.id, precioNum))}
-              className="h-9"
+              disabled={pendiente || bajoPiso || !precioNum}
+              onClick={() => ejecutar("precio", () => confirmarPrecio(cot.id, precioNum), "Precio confirmado.")}
+              className="bg-accent text-accent-foreground hover:bg-accent/90"
             >
-              {accion === "precio" && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {cot.estado === "pendiente" ? "Confirmar" : "Ajustar"}
+              {cargando("precio") && <Loader2 className="animate-spin" aria-hidden="true" />}
+              Confirmar
             </Button>
           </div>
-          <p id={`precio-ayuda-${cot.id}`} className={cn("text-xs", bajoPiso ? "text-destructive" : "text-muted-foreground")}>
-            {bajoPiso
-              ? `Por debajo del piso (${formatoPesos(piso)}).`
-              : `Sugerido ${formatoPesos(sugerido)}${margen !== null ? ` · margen ${margen}%` : ""}`}
-            {cot.vigencia_hasta && !bajoPiso ? ` · vigente hasta ${formatoFecha(cot.vigencia_hasta)}` : ""}
+          <p id={`piso-${cot.id}`} className={cn("text-xs", bajoPiso ? "font-medium text-destructive" : "text-muted-foreground")}>
+            {bajoPiso ? `Bajo el piso de ${formatoPesos(piso)}: el servidor lo rechazará.` : `Nunca por debajo de ${formatoPesos(piso)}.`}
           </p>
         </section>
       )}
 
       {cot.estado === "respondida" && (
-        <section aria-label="Cerrar hilo" className="flex flex-col gap-2">
-          <Label htmlFor={`motivo-${cot.id}`}>Motivo de cierre</Label>
-          <Input id={`motivo-${cot.id}`} value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: aceptó precio de taller" className="h-9" />
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              disabled={accion !== null || motivo.trim().length < 3}
-              onClick={() => ejecutar("ganada", () => cerrar(cot.id, "ganada", motivo))}
-              className="bg-success text-primary-foreground hover:bg-success/90"
-            >
+        <section className="flex flex-col gap-2" aria-label="Cerrar hilo">
+          <Label htmlFor={`motivo-${cot.id}`}>Cerrar con motivo</Label>
+          <Input id={`motivo-${cot.id}`} maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: compró en mostrador / precio alto" />
+          <div className="flex gap-2">
+            <Button disabled={pendiente || motivo.trim().length < 3} onClick={() => ejecutar("ganada", () => cerrar(cot.id, "ganada", motivo), "Hilo cerrado como ganado.")} className="bg-success text-success-foreground hover:bg-success/90">
+              {cargando("ganada") && <Loader2 className="animate-spin" aria-hidden="true" />}
               Ganada
             </Button>
-            <Button variant="outline" disabled={accion !== null || motivo.trim().length < 3} onClick={() => ejecutar("perdida", () => cerrar(cot.id, "perdida", motivo))}>
+            <Button variant="outline" disabled={pendiente || motivo.trim().length < 3} onClick={() => ejecutar("perdida", () => cerrar(cot.id, "perdida", motivo), "Hilo cerrado como perdido.")}>
+              {cargando("perdida") && <Loader2 className="animate-spin" aria-hidden="true" />}
               Perdida
             </Button>
           </div>
         </section>
       )}
+      {cerrada && cot.motivo && <p className="text-sm text-muted-foreground">Motivo: {cot.motivo}</p>}
 
-      {cerrada && (
-        <p className="text-sm leading-relaxed">
-          <b>{cot.precio ? formatoPesos(cot.precio) : "Sin precio"}</b> · {cot.motivo}
-          {cot.respondida_en && <span className="block text-xs text-muted-foreground">Respuesta: {formatoDuracion(cot.creada_en, cot.respondida_en)}</span>}
-        </p>
-      )}
+      {aviso && <p role="status" className={cn("text-sm font-medium", aviso.ok ? "text-success" : "text-destructive")}>{aviso.texto}</p>}
 
-      {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
-
-      <HiloTimeline eventos={eventos} />
+      <details className="group">
+        <summary className="cursor-pointer text-xs font-medium text-primary">Trazabilidad ({eventos.length})</summary>
+        <div className="pt-3"><HiloTimeline eventos={eventos} /></div>
+      </details>
     </article>
   )
-}
-
-function Dato({ label, valor }: { label: string; valor: string }) {
-  return (
-    <div className="rounded-lg bg-muted px-2.5 py-1.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-semibold text-foreground">{valor}</dd>
-    </div>
-  )
-}
-
-const ESTILO_ESTADO: Record<string, string> = {
-  pendiente: "bg-warning-soft text-accent",
-  respondida: "bg-secondary text-primary",
-  ganada: "bg-success-soft text-success",
-  perdida: "bg-muted text-muted-foreground",
-}
-
-function EstadoBadge({ estado }: { estado: string }) {
-  return <span className={cn("rounded-full px-2 py-0.5 font-semibold capitalize", ESTILO_ESTADO[estado])}>{estado}</span>
 }
