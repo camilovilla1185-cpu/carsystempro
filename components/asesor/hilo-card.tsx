@@ -10,7 +10,7 @@ import { HiloTimeline } from "@/components/hilo-timeline"
 import { cerrar, confirmarPrecio, enviarAlCliente, generarBorradorIA } from "@/lib/actions/cotizacion"
 import { HORAS_URGENTE, MOTIVOS, type ResultadoCierre } from "@/lib/motivos"
 import { etiquetaCanal, formatoFecha, formatoPesos } from "@/lib/format"
-import { MAX_SEGUIMIENTOS, type Estado } from "@/lib/types"
+import { MAX_SEGUIMIENTOS, type Estado, type Urgencia } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import type { HiloAsesor } from "./bandeja-asesor"
 
@@ -19,6 +19,12 @@ const ESTADO: Record<Estado, { label: string; clase: string }> = {
   respondida: { label: "Con precio", clase: "bg-secondary text-primary" },
   ganada: { label: "Ganada", clase: "bg-success-soft text-success" },
   perdida: { label: "Perdida", clase: "bg-muted text-muted-foreground" },
+}
+
+const URGENCIA: Record<Urgencia, { label: string; clase: string }> = {
+  alta: { label: "Prioridad alta", clase: "bg-destructive/10 text-destructive" },
+  media: { label: "Prioridad media", clase: "bg-warning-soft text-accent" },
+  baja: { label: "Prioridad baja", clase: "bg-muted text-muted-foreground" },
 }
 
 export function HiloCard({ hilo }: { hilo: HiloAsesor }) {
@@ -67,6 +73,11 @@ export function HiloCard({ hilo }: { hilo: HiloAsesor }) {
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", ESTADO[cot.estado].clase)}>{ESTADO[cot.estado].label}</span>
+          {!cerrada && cot.urgencia && (
+            <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", URGENCIA[cot.urgencia].clase)}>
+              {URGENCIA[cot.urgencia].label}
+            </span>
+          )}
           {!cerrada && hilo.horasEspera >= HORAS_URGENTE && (
             <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
               Urgente · {Math.floor(hilo.horasEspera)} h esperando

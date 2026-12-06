@@ -58,6 +58,7 @@ function aCotizacion(f: FilaCot): Cotizacion {
     canal: f.canal as Canal,
     estado: f.estado as Estado,
     borrador_estado: f.borrador_estado as Cotizacion["borrador_estado"],
+    urgencia: (f.urgencia ?? null) as Cotizacion["urgencia"],
   }
 }
 

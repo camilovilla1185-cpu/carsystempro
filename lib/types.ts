@@ -6,6 +6,8 @@ export type Canal = (typeof CANALES)[number]
 
 export type TipoCliente = "taller" | "particular"
 export type Estado = "pendiente" | "respondida" | "ganada" | "perdida"
+export const URGENCIAS = ["alta", "media", "baja"] as const
+export type Urgencia = (typeof URGENCIAS)[number]
 
 export type Referencia = {
   id: string
@@ -55,6 +57,8 @@ export type Cotizacion = {
   /** Texto generado por IA. Nunca llega al cliente mientras borrador_estado sea BORRADOR_IA. */
   borrador_ia: string | null
   borrador_estado: "BORRADOR_IA" | null
+  /** Clasificación automática al llegar la solicitud (IA o regla de respaldo). */
+  urgencia: Urgencia | null
   mensajes: Mensaje[]
   usuario: string | null
   creada_en: string

@@ -45,6 +45,7 @@ export function historialSeed(): Cotizacion[] {
     mensaje: null,
     borrador_ia: null,
     borrador_estado: null,
+    urgencia: null,
     mensajes: [],
     vigencia_hasta: null,
   }

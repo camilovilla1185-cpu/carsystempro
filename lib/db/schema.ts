@@ -36,6 +36,7 @@ export const cotizaciones = pgTable("cotizaciones", {
   motivo: text("motivo"),
   borrador_ia: text("borrador_ia"),
   borrador_estado: text("borrador_estado"),
+  urgencia: text("urgencia"),
   mensajes: jsonb("mensajes").$type<Mensaje[]>().notNull().default([]),
   usuario: text("usuario"),
   creada_en: text("creada_en").notNull(),

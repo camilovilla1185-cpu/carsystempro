@@ -14,6 +14,8 @@ export type HiloAsesor = {
   horasEspera: number
 }
 
+const PESO_URGENCIA: Record<string, number> = { alta: 0, media: 1, sin: 2, baja: 3 }
+
 const VISTAS = [
   { id: "pendiente", label: "Sin precio", filtro: (c: Cotizacion) => c.estado === "pendiente" },
   { id: "respondida", label: "Por cerrar", filtro: (c: Cotizacion) => c.estado === "respondida" },
@@ -25,7 +27,11 @@ export function BandejaAsesor({ hilos }: { hilos: HiloAsesor[] }) {
   const actual = VISTAS.find((v) => v.id === vista)!
   const visibles = hilos
     .filter((h) => actual.filtro(h.cot))
-    .sort((a, b) => (vista === "cerrada" ? a.horasEspera - b.horasEspera : b.horasEspera - a.horasEspera))
+    .sort((a, b) => {
+      if (vista === "cerrada") return a.horasEspera - b.horasEspera
+      const porUrgencia = PESO_URGENCIA[a.cot.urgencia ?? "sin"] - PESO_URGENCIA[b.cot.urgencia ?? "sin"]
+      return porUrgencia || b.horasEspera - a.horasEspera
+    })
 
   return (
     <div className="flex flex-col gap-5">
