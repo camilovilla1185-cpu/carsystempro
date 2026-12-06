@@ -17,7 +17,7 @@ export default async function IngresarPage({ searchParams }: { searchParams: Pro
 
   // El QR solo se muestra mientras el doble factor no esté activado para ese correo.
   let inscripcion: { qr: string; clave: string } | null = null
-  if (pendiente && !tiene2fa(pendiente.correo)) {
+  if (pendiente && !(await tiene2fa(pendiente.correo))) {
     const s = secretoTotp(pendiente.correo)
     inscripcion = {
       qr: await QRCode.toDataURL(uriOtpauth(empresa.nombre, pendiente.correo, s), { margin: 1, width: 220 }),

@@ -30,7 +30,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <main className="mx-auto w-full max-w-6xl px-4 py-8 md:py-12">{children}</main>
         <footer className="mx-auto flex w-full max-w-6xl flex-wrap gap-x-4 gap-y-1 px-4 pb-10 text-xs leading-relaxed text-muted-foreground">
           <span>Datos SIMULADOS del expediente del caso</span>
-          <span>Almacenamiento: {backend === 'memoria' ? 'en memoria + snapshots y respaldo JSON' : backend}</span>
+          <span>Almacenamiento: {backend === 'neon' ? 'Postgres en Neon + snapshots y respaldo JSON' : backend}</span>
           <Link href="/seguridad" className="underline underline-offset-4 hover:text-primary">Seguridad y Nube</Link>
         </footer>
         {process.env.NODE_ENV === 'production' && <Analytics />}

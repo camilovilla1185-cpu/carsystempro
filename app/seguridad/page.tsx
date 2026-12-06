@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic"
 
 const MATRIZ = [
   ["Hosting", "Vercel (plan Hobby, gratuito)", "Despliegue desde GitHub, HTTPS y encabezados de seguridad."],
-  ["Datos", "Backend en memoria del servidor + snapshots JSON", "Equivalente al historial de versiones de Google Sheets; sin costo."],
+  ["Datos", "Postgres en Neon (persistente) + snapshots JSON en la misma base", "Equivalente al historial de versiones de Google Sheets; sin costo."],
   ["IA", "Vercel AI Gateway → Gemini (desde el servidor)", "Sin llave en el navegador; si falla, borrador de respaldo determinístico."],
   ["Automatización", "Make (opcional) vía variable MAKE_WEBHOOK_URL del servidor", "Nunca se expone en el frontend."],
   ["Reportes", "Power BI ← /api/reporte", "JSON agregado, sin datos personales."],
@@ -26,7 +26,7 @@ export default async function SeguridadPage() {
   const sesion = await requerirSesion("/seguridad")
   const [auditoria, snapshots, refs] = await Promise.all([listarAuditoria(), listarSnapshots(), getReferencias()])
   const invitados = listaBlanca()
-  const dobleFactor = estado2fa()
+  const dobleFactor = await estado2fa()
 
   return (
     <div className="flex flex-col gap-12">

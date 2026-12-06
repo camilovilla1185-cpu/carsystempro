@@ -2,6 +2,9 @@ import "server-only"
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { eq, lt } from "drizzle-orm"
+import { db } from "./db"
+import { dosFactor } from "./db/schema"
 import { ACCESO_VIGENTE_HASTA, INTEGRANTES_BASE, type Integrante } from "./integrantes"
 import { ROLES, type Rol, type Sesion } from "./types"
 
@@ -17,20 +20,25 @@ const PENDIENTE_MS = 5 * 60_000
 
 type Global = {
   __carsystemSecreto?: Buffer
-  /** Correos con doble factor ya activado y último paso TOTP usado (anti-reutilización). */
-  __carsystem2fa?: Map<string, { activado_en: string; ultimoPaso: number }>
 }
 const g = globalThis as unknown as Global
 
-/** SESSION_SECRET en Vercel > Settings > Environment Variables. Sin ella, se genera una por proceso. */
+/**
+ * SESSION_SECRET (Vars) tiene prioridad. Si falta, se deriva de DATABASE_URL, que también es secreta y estable:
+ * así los secretos TOTP sobreviven reinicios y no dejan bloqueados a quienes ya activaron el doble factor.
+ */
 function secreto(): Buffer {
   if (process.env.SESSION_SECRET) return Buffer.from(process.env.SESSION_SECRET)
+  if (process.env.DATABASE_URL) {
+    g.__carsystemSecreto ??= createHmac("sha256", process.env.DATABASE_URL).update("carsystem:sesion:v1").digest()
+    return g.__carsystemSecreto
+  }
   g.__carsystemSecreto ??= randomBytes(32)
   return g.__carsystemSecreto
 }
 
 export function secretoPersistente() {
-  return !!process.env.SESSION_SECRET
+  return !!(process.env.SESSION_SECRET || process.env.DATABASE_URL)
 }
 
 export function firmar(valor: string) {
@@ -71,35 +79,40 @@ export function accesoVigente() {
 
 // ---------- Doble factor ----------
 
-function registro2fa() {
-  g.__carsystem2fa ??= new Map()
-  return g.__carsystem2fa
-}
-
 /** Secreto TOTP por usuario, derivado del secreto del servidor: no se guarda en ningún lado. */
 export function secretoTotp(correo: string) {
   return createHmac("sha256", secreto()).update(`totp:${correo.toLowerCase()}`).digest().subarray(0, 20)
 }
 
-export function tiene2fa(correo: string) {
-  return registro2fa().has(correo.toLowerCase())
+export async function tiene2fa(correo: string) {
+  const filas = await db.select({ c: dosFactor.correo }).from(dosFactor).where(eq(dosFactor.correo, correo.toLowerCase())).limit(1)
+  return filas.length > 0
 }
 
-export function estado2fa() {
-  return Object.fromEntries(registro2fa())
+export async function estado2fa(): Promise<Record<string, { activado_en: string; ultimoPaso: number }>> {
+  const filas = await db.select().from(dosFactor)
+  return Object.fromEntries(
+    filas.map((f) => [f.correo, { activado_en: (f.activado_en ?? new Date()).toISOString(), ultimoPaso: f.ultimo_paso }]),
+  )
 }
 
-/** Marca el paso como usado; devuelve false si ese código ya se usó (reutilización). */
-export function consumirPaso(correo: string, paso: number) {
-  const r = registro2fa()
-  const actual = r.get(correo)
-  if (actual && paso <= actual.ultimoPaso) return false
-  r.set(correo, { activado_en: actual?.activado_en ?? new Date().toISOString(), ultimoPaso: paso })
-  return true
+/** Marca el paso como usado de forma atómica; devuelve false si ese código ya se usó (reutilización). */
+export async function consumirPaso(correo: string, paso: number) {
+  const filas = await db
+    .insert(dosFactor)
+    .values({ correo: correo.toLowerCase(), activado_en: new Date(), ultimo_paso: paso })
+    .onConflictDoUpdate({
+      target: dosFactor.correo,
+      set: { ultimo_paso: paso },
+      setWhere: lt(dosFactor.ultimo_paso, paso),
+    })
+    .returning({ c: dosFactor.correo })
+  return filas.length > 0
 }
 
-export function reiniciar2fa(correo: string) {
-  return registro2fa().delete(correo.toLowerCase())
+export async function reiniciar2fa(correo: string) {
+  const filas = await db.delete(dosFactor).where(eq(dosFactor.correo, correo.toLowerCase())).returning({ c: dosFactor.correo })
+  return filas.length > 0
 }
 
 // ---------- Cookies ----------

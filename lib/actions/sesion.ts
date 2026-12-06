@@ -75,9 +75,9 @@ export async function verificarCodigo(codigoCrudo: string, siguiente?: string): 
     return { ok: false, error: "Demasiados códigos incorrectos. Espera 10 minutos." }
   }
 
-  const primeraVez = !tiene2fa(pendiente.correo)
+  const primeraVez = !(await tiene2fa(pendiente.correo))
   const paso = verificarTotp(secretoTotp(pendiente.correo), codigo)
-  if (paso === null || !consumirPaso(pendiente.correo, paso)) {
+  if (paso === null || !(await consumirPaso(pendiente.correo, paso))) {
     await registrar({ usuario_correo: pendiente.correo, rol: pendiente.rol, entidad: "sesion", entidad_id: null, accion: "código 2FA rechazado", valor_anterior: null, valor_nuevo: paso === null ? "código incorrecto" : "código reutilizado" })
     return { ok: false, error: paso === null ? "Código incorrecto. Revisa la hora de tu teléfono y usa el código actual." : "Ese código ya se usó. Espera el siguiente." }
   }
@@ -123,7 +123,7 @@ export async function reiniciarDobleFactor(correoCrudo: string): Promise<Resulta
   if ("error" in a) return { ok: false, error: a.error }
   const invitado = buscarInvitado(String(correoCrudo ?? ""))
   if (!invitado) return { ok: false, error: "Ese correo no está en la lista blanca." }
-  if (!reiniciar2fa(invitado.correo)) return { ok: false, error: "Ese usuario aún no tiene doble factor activo." }
+  if (!(await reiniciar2fa(invitado.correo))) return { ok: false, error: "Ese usuario aún no tiene doble factor activo." }
   await registrar({ usuario_correo: a.sesion.operador, rol: a.sesion.rol, entidad: "sesion", entidad_id: null, accion: "doble factor reiniciado", valor_anterior: invitado.correo, valor_nuevo: null })
   return { ok: true, data: null }
 }
